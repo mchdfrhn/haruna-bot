@@ -88,10 +88,11 @@ function probeDuration(file) {
 }
 
 /**
- * Ambil audio dari video/audio apa pun → OGG/Opus mono, maks MAX_AUDIO_SECONDS.
+ * Ambil audio dari video/audio apa pun → OGG/Opus mono.
+ * @param {number} [maxSeconds]  untuk sticker dari video, samakan dengan durasi animasinya
  * @returns {Promise<{ audio: Buffer, seconds: number }>}
  */
-export async function toStickerAudio(buffer) {
+export async function toStickerAudio(buffer, { maxSeconds = MAX_AUDIO_SECONDS } = {}) {
   const type = await fileTypeFromBuffer(buffer)
   const tmpIn = tmp(type?.ext ?? 'bin')
   const tmpOut = tmp('ogg')
@@ -104,12 +105,12 @@ export async function toStickerAudio(buffer) {
         .on('end', resolve)
         // -vn/-map: buang video & cover art (stream Theora membuat audio tidak diputar)
         .addOutputOptions(['-vn', '-map', '0:a:0', '-map_metadata', '-1', '-c:a', 'libopus', '-b:a', '64k',
-          '-ac', '1', '-ar', '48000', '-t', String(MAX_AUDIO_SECONDS)])
+          '-ac', '1', '-ar', '48000', '-t', String(maxSeconds)])
         .toFormat('ogg').save(tmpOut)
     })
     const audio = fs.readFileSync(tmpOut)
     if (audio.length > MAX_AUDIO_BYTES) throw new Error('Audio terlalu besar untuk sticker.')
-    const seconds = Math.max(1, Math.round(await probeDuration(tmpOut) ?? MAX_AUDIO_SECONDS))
+    const seconds = Math.max(1, Math.round(await probeDuration(tmpOut) ?? maxSeconds))
     return { audio, seconds }
   } finally {
     fs.promises.unlink(tmpIn).catch(() => {}); fs.promises.unlink(tmpOut).catch(() => {})

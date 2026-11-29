@@ -1,5 +1,5 @@
 import { downloadMediaMessage } from 'baileys'
-import { toStickerBuffer } from '#features/media/sticker.js'
+import { toStickerBuffer, VIDEO_STICKER_SECONDS } from '#features/media/sticker.js'
 import { toStickerAudio, sendSoundSticker, MAX_AUDIO_SECONDS } from '#features/media/sound-sticker.js'
 import { logger } from '#helpers/logger.js'
 
@@ -7,7 +7,7 @@ const VISUAL = new Set(['imageMessage', 'videoMessage', 'stickerMessage'])
 
 const USAGE = [
   '*Sticker bersuara* — cara pakai:',
-  '• Kirim/reply *video* dengan `!ssound` → sticker + suara dari video',
+  `• Kirim/reply *video* dengan \`!ssound\` → sticker + suara dari video (${VIDEO_STICKER_SECONDS} detik pertama)`,
   '• Reply *audio/voice note* dengan *gambar/video* ber-caption `!ssound` → sticker + audio itu',
   `_Audio maks ${MAX_AUDIO_SECONDS} detik. Suara diputar saat sticker diketuk (butuh WhatsApp versi terbaru)._`,
 ].join('\n')
@@ -49,7 +49,10 @@ export default {
 
       const packName = ctx.rawArgs?.trim()
       const meta = packName ? { packName, packPublish: ctx.pushName || 'HarunaBot', emojis: ['🔊'] } : { emojis: ['🔊'] }
-      const [sticker, audio] = await Promise.all([toStickerBuffer(visualBuf, meta), toStickerAudio(soundBuf)])
+      const [sticker, audio] = await Promise.all([toStickerBuffer(visualBuf, meta), toStickerAudio(soundBuf, {
+        // suara dari video yang sama → samakan dengan panjang animasi agar sinkron
+        maxSeconds: sound === visual.target ? VIDEO_STICKER_SECONDS : MAX_AUDIO_SECONDS,
+      })])
 
       await sendSoundSticker(ctx.sock, ctx.jid, sticker, audio, { quoted: ctx.raw })
       await ctx.react('✅')
