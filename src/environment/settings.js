@@ -28,6 +28,8 @@ const SETTINGS = Object.freeze({
   anthropicModel: process.env.ANTHROPIC_MODEL || 'claude-haiku-4-5',
   groqKey: process.env.GROQ_API_KEY || '',
   groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+
+  removeBgKey: process.env.REMOVEBG_API_KEY || '',
 })
 
 export default SETTINGS
