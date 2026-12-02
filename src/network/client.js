@@ -1,6 +1,7 @@
 import makeWASocket, { fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from 'baileys'
 import NodeCache from 'node-cache'
 import { useAuthState } from './authenticator.js'
+import { ackStatusStanzas } from './status-ack.js'
 import { registerEvents } from '#events/registry.js'
 import { logger } from '#helpers/logger.js'
 import SETTINGS from '#environment/settings.js'
@@ -45,6 +46,7 @@ export async function createClient() {
   })
 
   sock._saveCreds = saveCreds
+  ackStatusStanzas(sock)
 
   if (SETTINGS.pairingNumber && !sock.authState.creds.registered) {
     setTimeout(async () => {
