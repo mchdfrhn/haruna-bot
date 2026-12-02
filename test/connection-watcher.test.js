@@ -1,0 +1,37 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const sessionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'haruna-session-'))
+process.env.SESSION_PATH = sessionPath
+const creds = path.join(sessionPath, 'creds.json')
+
+const { onConnectionUpdate, cleanupConnectionWatcher } = await import('#events/connection-watcher.js')
+
+async function close(t, statusCode) {
+  fs.mkdirSync(sessionPath, { recursive: true })
+  fs.writeFileSync(creds, '{}')
+  const exit = t.mock.method(process, 'exit', () => { throw new Error('exit') }) // stop here, like the real exit
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const restart = t.mock.fn()
+  const error = Object.assign(new Error('closed'), { output: { statusCode } })
+  await onConnectionUpdate({ connection: 'close', lastDisconnect: { error } }, restart).catch((err) => {
+    if (err.message !== 'exit') throw err
+  })
+  t.mock.timers.tick(60_000)
+  cleanupConnectionWatcher()
+  return { exits: exit.mock.callCount(), restarts: restart.mock.callCount() }
+}
+
+test('badSession (500) reconnects and keeps the session', async (t) => {
+  assert.deepEqual(await close(t, 500), { exits: 0, restarts: 1 })
+  assert.ok(fs.existsSync(creds))
+})
+
+test('forbidden (403) still clears the session and exits', async (t) => {
+  const { exits } = await close(t, 403)
+  assert.equal(exits, 1)
+  assert.ok(!fs.existsSync(creds))
+})

@@ -52,6 +52,8 @@ export async function onConnectionUpdate(update, restart, sock) {
       case 408:
       case 405:
       case 503:
+      // 500 is also Baileys' fallback for any stream error without a code, so it does not mean the login is invalid.
+      case DisconnectReason.badSession:
         logger.warn('Connection lost, reconnecting...')
         return reconnect(restart)
 
@@ -73,7 +75,6 @@ export async function onConnectionUpdate(update, restart, sock) {
         try { await fsp.rm(SETTINGS.sessionPath, { recursive: true, force: true }) } catch {}
         process.exit(1)
 
-      case DisconnectReason.badSession:
       case DisconnectReason.forbidden:
       case 403:
         logger.error('WhatsApp banned / forbidden')
