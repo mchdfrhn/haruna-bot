@@ -10,7 +10,7 @@ const CATEGORIES = {
   game: { icon: '🎰', title: 'Game', desc: 'Taruhan: coinflip, roulette, slots', aliases: ['games', 'judi'] },
   rpg: { icon: '⚔️', title: 'RPG', desc: 'Battle, dungeon, quest, mining, fishing', aliases: ['battle'] },
   shop: { icon: '🛒', title: 'Toko & Item', desc: 'Beli, jual, pakai, dan equip item', aliases: ['toko', 'item', 'store'] },
-  utility: { icon: '🔧', title: 'Utilitas', desc: 'AI, stiker, terjemahan, cuaca, wiki, TTS', aliases: ['util', 'tools', 'utilitas'] },
+  utility: { icon: '🔧', title: 'Utilitas', desc: 'AI, stiker (bersuara & bertulisan), hapus background, terjemahan, cuaca, wiki, TTS', aliases: ['util', 'tools', 'utilitas'] },
   downloader: { icon: '📥', title: 'Downloader', desc: 'Unduh video/audio dari YouTube, TikTok, IG, FB', aliases: ['dl', 'download'] },
   group: { icon: '👥', title: 'Grup', desc: 'Moderasi & pengaturan grup (kebanyakan khusus admin)', aliases: ['grup', 'admin'] },
   owner: { icon: '👑', title: 'Owner', desc: 'Kontrol bot — khusus owner', aliases: ['own'], ownerOnly: true },
@@ -40,6 +40,14 @@ function requirements(cmd) {
 
 const badges = cmd => [cmd.ownerOnly && '👑', cmd.adminOnly && '👮', cmd.premiumOnly && '💎'].filter(Boolean).join('')
 const asList = v => (Array.isArray(v) ? v : v ? [v] : [])
+
+// Format satu baris cara pakai. "(reply pesan) translate x" → (reply pesan) `!translate x`;
+// "@bot ..." (mention) tidak diberi prefix.
+function formatUsage(u, prefix) {
+  const m = u.match(/^(\([^)]*\))\s*(.*)$/)
+  if (m) return `${m[1]} \`${prefix}${m[2]}\``
+  return u.startsWith('@') ? `\`${u}\`` : `\`${prefix}${u}\``
+}
 
 // Jarak edit (Levenshtein) untuk saran typo
 function distance(a, b) {
@@ -156,7 +164,7 @@ export default {
       text += `\n▸ *${prefix}${cmd.name}*${badges(cmd) ? ` ${badges(cmd)}` : ''}\n`
       text += `   ${cmd.description ?? 'Tidak ada deskripsi'}\n`
       const usage = asList(cmd.usage)
-      text += `   📝 ${(usage.length ? usage : [cmd.name]).map(u => `\`${prefix}${u}\``).join('\n   📝 ')}\n`
+      text += `   📝 ${(usage.length ? usage : [cmd.name]).map(u => formatUsage(u, prefix)).join('\n   📝 ')}\n`
       if (alias.length) text += `   🔁 alias: ${alias.map(a => `${prefix}${a}`).join(', ')}\n`
     }
 
@@ -178,7 +186,7 @@ export default {
     let text = `📖 *${prefix}${cmd.name}*\n`
     text += `${cmd.description ?? 'Tidak ada deskripsi'}\n\n`
     text += '*📝 Cara pakai*\n'
-    text += (usage.length ? usage : [cmd.name]).map(u => `• \`${prefix}${u}\``).join('\n') + '\n'
+    text += (usage.length ? usage : [cmd.name]).map(u => `• ${formatUsage(u, prefix)}`).join('\n') + '\n'
     if (examples.length) {
       text += '\n*💡 Contoh*\n'
       text += examples.map(e => (e.startsWith('(') ? `• ${e.replace(/!/g, prefix)}` : `• \`${prefix}${e}\``)).join('\n') + '\n'

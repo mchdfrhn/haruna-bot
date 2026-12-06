@@ -16,9 +16,9 @@ export default {
   name: 'ssound',
   aliases: ['sv', 'ssuara', 'stikersuara', 'soundsticker'],
   category: 'utility',
-  description: `Buat sticker bersuara dari video, atau gambar/video + audio (maks ${MAX_AUDIO_SECONDS} detik)`,
+  description: `Buat stiker bersuara dari video, atau gambar/video + audio/voice note. Animasi maks ${MAX_VIDEO_STICKER_SECONDS} detik (diulang), audio maks ${MAX_AUDIO_SECONDS} detik; suara diputar saat stiker diketuk`,
   usage: ['ssound', 'ssound <nama pack>'],
-  examples: ['(reply video) !ssound', '(reply voice note, kirim gambar ber-caption) !ssound'],
+  examples: ['(reply video) !ssound', '(reply voice note, kirim gambar ber-caption) !ssound', '(reply video) !ssound Koleksiku'],
   cooldown: 15_000,
 
   async execute(ctx) {
