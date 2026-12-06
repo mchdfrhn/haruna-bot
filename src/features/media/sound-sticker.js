@@ -22,7 +22,7 @@ const TEMP_DIR = path.join(process.cwd(), 'temp')
 try { fs.mkdirSync(TEMP_DIR, { recursive: true }) } catch {}
 
 export const AUDIO_MIMETYPE = 'audio/ogg; codecs=opus' // "audio/ogg" saja → sticker tampil tapi tanpa suara
-export const MAX_AUDIO_SECONDS = 10
+export const MAX_AUDIO_SECONDS = 30
 const MAX_AUDIO_BYTES = 950_000 // batas WhatsApp ~1 MB
 
 // stickerMessage object → AudioMessage yang harus disisipkan saat encode

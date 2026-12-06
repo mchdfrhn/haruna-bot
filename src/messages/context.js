@@ -2,6 +2,7 @@ import { downloadMediaMessage } from 'baileys'
 import { isOwnerJid } from '#helpers/owner.js'
 import { cooldownModel } from '#storage/models/index.js'
 import { logger } from '#helpers/logger.js'
+import { normalizeVideo } from '#features/media/video.js'
 
 export function buildContext(s, sock, meta = {}) {
   const { command = null, commandName = command?.name ?? '', prefix = '!' } = meta
@@ -39,10 +40,13 @@ export function buildContext(s, sock, meta = {}) {
 
     react: (emoji) => sock.sendMessage(s.jid, { react: { text: emoji, key: s.key } }),
 
-    sendMedia: (type, data, caption = '', options = {}) =>
-      sock.sendMessage(s.jid, {
+    sendMedia: async (type, data, caption = '', options = {}) => {
+      // Video mentah dari downloader sering kehilangan suara di WhatsApp → normalisasi dulu
+      if (type === 'video' && Buffer.isBuffer(data)) data = await normalizeVideo(data)
+      return sock.sendMessage(s.jid, {
         [type]: typeof data === 'string' ? { url: data } : data, caption, ...options,
-      }, { quoted: s.raw }),
+      }, { quoted: s.raw })
+    },
 
     sendLinkPreview: async (text, url, title, desc, thumbBuffer, quoted = null) => {
       const { prepareWAMessageMedia, generateWAMessageFromContent } = await import('baileys')

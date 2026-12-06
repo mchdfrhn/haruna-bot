@@ -1,5 +1,5 @@
 import { downloadMediaMessage } from 'baileys'
-import { toStickerBuffer, VIDEO_STICKER_SECONDS } from '#features/media/sticker.js'
+import { toStickerBuffer, MAX_VIDEO_STICKER_SECONDS } from '#features/media/sticker.js'
 import { toStickerAudio, sendSoundSticker, MAX_AUDIO_SECONDS } from '#features/media/sound-sticker.js'
 import { logger } from '#helpers/logger.js'
 
@@ -7,9 +7,9 @@ const VISUAL = new Set(['imageMessage', 'videoMessage', 'stickerMessage'])
 
 const USAGE = [
   '*Sticker bersuara* — cara pakai:',
-  `• Kirim/reply *video* dengan \`!ssound\` → sticker + suara dari video (${VIDEO_STICKER_SECONDS} detik pertama)`,
+  `• Kirim/reply *video* dengan \`!ssound\` → sticker + suara dari video`,
   '• Reply *audio/voice note* dengan *gambar/video* ber-caption `!ssound` → sticker + audio itu',
-  `_Audio maks ${MAX_AUDIO_SECONDS} detik. Suara diputar saat sticker diketuk (butuh WhatsApp versi terbaru)._`,
+  `_Animasi maks ${MAX_VIDEO_STICKER_SECONDS} detik (diulang), audio maks ${MAX_AUDIO_SECONDS} detik. Suara diputar saat sticker diketuk (butuh WhatsApp versi terbaru)._`,
 ].join('\n')
 
 export default {
@@ -48,11 +48,15 @@ export default {
       if (!visualBuf || !soundBuf) return ctx.usage('❌ Gagal mengunduh media.')
 
       const packName = ctx.rawArgs?.trim()
-      const meta = packName ? { packName, packPublish: ctx.pushName || 'HarunaBot', emojis: ['🔊'] } : { emojis: ['🔊'] }
-      const [sticker, audio] = await Promise.all([toStickerBuffer(visualBuf, meta), toStickerAudio(soundBuf, {
-        // suara dari video yang sama → samakan dengan panjang animasi agar sinkron
-        maxSeconds: sound === visual.target ? VIDEO_STICKER_SECONDS : MAX_AUDIO_SECONDS,
-      })])
+      const meta = {
+        ...(packName ? { packName, packPublish: ctx.pushName || 'HarunaBot' } : {}),
+        emojis: ['🔊'],
+        videoSeconds: MAX_VIDEO_STICKER_SECONDS, // animasi sepanjang mungkin; audio boleh lebih panjang (animasi diulang)
+      }
+      const [sticker, audio] = await Promise.all([
+        toStickerBuffer(visualBuf, meta),
+        toStickerAudio(soundBuf, { maxSeconds: MAX_AUDIO_SECONDS }),
+      ])
 
       await sendSoundSticker(ctx.sock, ctx.jid, sticker, audio, { quoted: ctx.raw })
       await ctx.react('✅')

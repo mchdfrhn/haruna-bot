@@ -6,6 +6,7 @@ import webp from 'node-webpmux'
 import { fileTypeFromBuffer } from 'file-type'
 import { logger } from '#helpers/logger.js'
 import SETTINGS from '#environment/settings.js'
+import { captionFilter } from '#features/media/caption.js'
 
 const TEMP_DIR = path.join(process.cwd(), 'temp')
 try { fs.mkdirSync(TEMP_DIR, { recursive: true }) } catch {}
@@ -14,7 +15,12 @@ function getRandom(ext) { return `${randomBytes(6).toString('hex')}.${ext}` }
 
 const rm = (...files) => files.forEach(f => fs.promises.unlink(f).catch(() => {}))
 
-const STICKER_VF = "scale='min(320,iw)':min'(320,ih)':force_original_aspect_ratio=decrease,fps=15,pad=320:320:-1:-1:color=white@0.0,split[a][b];[a]palettegen=reserve_transparent=on:transparency_color=ffffff[p];[b][p]paletteuse"
+// Potong tengah (center-crop) jadi persegi penuh, tanpa ruang kosong/transparan di sisi.
+const squareCrop = size => `scale=${size}:${size}:force_original_aspect_ratio=increase,crop=${size}:${size}`
+
+// WhatsApp: sticker statis maks 100 KB
+const MAX_STATIC_BYTES = 95 * 1024
+const IMAGE_QUALITY = [80, 65, 50, 35]
 
 function runFfmpeg(input, output, options, format) {
   return new Promise((resolve, reject) => {
@@ -24,46 +30,57 @@ function runFfmpeg(input, output, options, format) {
   })
 }
 
-export async function imageToWebp(media) {
+export async function imageToWebp(media, caption) {
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
   const tmpIn = path.join(TEMP_DIR, getRandom('jpg'))
   fs.writeFileSync(tmpIn, media)
+  const text = caption ? captionFilter(caption) : null
   try {
-    await runFfmpeg(tmpIn, tmpOut, ['-vcodec', 'libwebp', '-vf', STICKER_VF], 'webp')
-    return fs.readFileSync(tmpOut)
-  } finally { rm(tmpIn, tmpOut) }
+    let out
+    for (const q of IMAGE_QUALITY) {
+      await runFfmpeg(tmpIn, tmpOut, ['-vf', [squareCrop(512), text?.filter, 'format=rgba'].filter(Boolean).join(','), '-frames:v', '1',
+        '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q)], 'webp')
+      out = fs.readFileSync(tmpOut)
+      if (out.length <= MAX_STATIC_BYTES) return out
+    }
+    return out
+  } finally { rm(tmpIn, tmpOut); text?.cleanup() }
 }
 
 export const VIDEO_STICKER_SECONDS = 5
+// Batas WhatsApp untuk sticker animasi; dipakai sticker bersuara agar animasinya lebih panjang
+export const MAX_VIDEO_STICKER_SECONDS = 10
 // WhatsApp menolak / memutar patah-patah sticker animasi > 500 KB; sisakan ruang untuk EXIF.
 const MAX_ANIMATED_BYTES = 450 * 1024
 // [sisi px, fps, kualitas] — dicoba berurutan sampai hasilnya muat (tiap langkah < 1 detik)
 const VIDEO_LADDER = [
   [512, 15, 60], [512, 15, 45], [512, 12, 40], [384, 12, 40],
   [384, 12, 30], [320, 10, 30], [256, 10, 25],
+  // untuk animasi panjang (s.d. 10 detik)
+  [256, 8, 20], [224, 8, 20], [192, 8, 15],
 ]
 
-function videoFilter(size, fps) {
+function videoFilter(size, fps, textFilter) {
   // Lossy WebP berwarna penuh + alpha. Jangan pakai palettegen (trik GIF): dithering-nya membuat file membengkak.
-  return `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease,format=rgba,` +
-    `pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`
+  return [`fps=${fps}`, squareCrop(size), textFilter, 'format=rgba'].filter(Boolean).join(',')
 }
 
-export async function videoToWebp(media) {
+export async function videoToWebp(media, seconds = VIDEO_STICKER_SECONDS, caption) {
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
   const tmpIn = path.join(TEMP_DIR, getRandom('mp4'))
   fs.writeFileSync(tmpIn, media)
+  const text = caption ? captionFilter(caption) : null
   try {
     let out
     for (const [size, fps, q] of VIDEO_LADDER) {
-      await runFfmpeg(tmpIn, tmpOut, ['-t', String(VIDEO_STICKER_SECONDS), '-an', '-vf', videoFilter(size, fps),
+      await runFfmpeg(tmpIn, tmpOut, ['-t', String(Math.min(seconds, MAX_VIDEO_STICKER_SECONDS)), '-an', '-vf', videoFilter(size, fps, text?.filter),
         '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q), '-compression_level', '4', '-loop', '0'], 'webp')
       out = fs.readFileSync(tmpOut)
       if (out.length <= MAX_ANIMATED_BYTES) return out
       logger.debug(`[Sticker] ${size}px ${fps}fps q${q} = ${Math.round(out.length / 1024)}KB, terlalu besar`)
     }
     return out // langkah terakhir; sangat jarang masih di atas batas
-  } finally { rm(tmpIn, tmpOut) }
+  } finally { rm(tmpIn, tmpOut); text?.cleanup() }
 }
 
 // Stiker (webp) → gambar PNG. Untuk stiker animasi, hanya frame pertama yang diambil.
@@ -94,8 +111,8 @@ export async function webpToPng(media) {
 export async function writeExif(media, metadata = {}) {
   let wMedia
   if (/webp/.test(media.mimetype)) wMedia = media.data
-  else if (/image/.test(media.mimetype)) wMedia = await imageToWebp(media.data)
-  else if (/video/.test(media.mimetype)) wMedia = await videoToWebp(media.data)
+  else if (/image/.test(media.mimetype)) wMedia = await imageToWebp(media.data, metadata.caption)
+  else if (/video/.test(media.mimetype)) wMedia = await videoToWebp(media.data, metadata.videoSeconds, metadata.caption)
   else throw new Error('Format media tidak didukung untuk sticker.')
 
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
@@ -140,5 +157,7 @@ export async function toStickerBuffer(buffer, meta = {}) {
     packName: meta.packName ?? SETTINGS.botName,
     packPublish: meta.packPublish ?? SETTINGS.botName,
     emojis: meta.emojis ?? ['🤖'],
+    videoSeconds: meta.videoSeconds,
+    caption: meta.caption,
   })
 }
