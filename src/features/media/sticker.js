@@ -14,7 +14,12 @@ function getRandom(ext) { return `${randomBytes(6).toString('hex')}.${ext}` }
 
 const rm = (...files) => files.forEach(f => fs.promises.unlink(f).catch(() => {}))
 
-const STICKER_VF = "scale='min(320,iw)':min'(320,ih)':force_original_aspect_ratio=decrease,fps=15,pad=320:320:-1:-1:color=white@0.0,split[a][b];[a]palettegen=reserve_transparent=on:transparency_color=ffffff[p];[b][p]paletteuse"
+// Potong tengah (center-crop) jadi persegi penuh, tanpa ruang kosong/transparan di sisi.
+const squareCrop = size => `scale=${size}:${size}:force_original_aspect_ratio=increase,crop=${size}:${size}`
+
+// WhatsApp: sticker statis maks 100 KB
+const MAX_STATIC_BYTES = 95 * 1024
+const IMAGE_QUALITY = [80, 65, 50, 35]
 
 function runFfmpeg(input, output, options, format) {
   return new Promise((resolve, reject) => {
@@ -29,8 +34,14 @@ export async function imageToWebp(media) {
   const tmpIn = path.join(TEMP_DIR, getRandom('jpg'))
   fs.writeFileSync(tmpIn, media)
   try {
-    await runFfmpeg(tmpIn, tmpOut, ['-vcodec', 'libwebp', '-vf', STICKER_VF], 'webp')
-    return fs.readFileSync(tmpOut)
+    let out
+    for (const q of IMAGE_QUALITY) {
+      await runFfmpeg(tmpIn, tmpOut, ['-vf', `${squareCrop(512)},format=rgba`, '-frames:v', '1',
+        '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q)], 'webp')
+      out = fs.readFileSync(tmpOut)
+      if (out.length <= MAX_STATIC_BYTES) return out
+    }
+    return out
   } finally { rm(tmpIn, tmpOut) }
 }
 
@@ -49,8 +60,7 @@ const VIDEO_LADDER = [
 
 function videoFilter(size, fps) {
   // Lossy WebP berwarna penuh + alpha. Jangan pakai palettegen (trik GIF): dithering-nya membuat file membengkak.
-  return `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease,format=rgba,` +
-    `pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`
+  return `fps=${fps},${squareCrop(size)},format=rgba`
 }
 
 export async function videoToWebp(media, seconds = VIDEO_STICKER_SECONDS) {
