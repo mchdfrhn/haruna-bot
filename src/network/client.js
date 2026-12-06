@@ -1,7 +1,8 @@
-import makeWASocket, { fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from 'baileys'
+import makeWASocket, { makeCacheableSignalKeyStore, Browsers } from 'baileys'
 import NodeCache from 'node-cache'
 import { useAuthState } from './authenticator.js'
 import { ackStatusStanzas } from './status-ack.js'
+import { resolveWaVersion } from './wa-version.js'
 import { registerEvents } from '#events/registry.js'
 import { logger } from '#helpers/logger.js'
 import SETTINGS from '#environment/settings.js'
@@ -23,8 +24,8 @@ export function storeMessage(msg) {
 
 export async function createClient() {
   const { state, saveCreds } = await useAuthState(SETTINGS.sessionPath)
-  const { version } = await fetchLatestBaileysVersion()
-  logger.debug({ version: version.join('.') }, 'WA version')
+  const { version, source } = await resolveWaVersion()
+  logger.info({ version: version.join('.'), source }, 'WA version')
 
   const sock = makeWASocket({
     version,
