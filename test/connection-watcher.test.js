@@ -6,9 +6,11 @@ import path from 'node:path'
 
 const sessionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'haruna-session-'))
 process.env.SESSION_PATH = sessionPath
+process.env.PAIRING_NUMBER = '6280000000000'
 const creds = path.join(sessionPath, 'creds.json')
 
 const { onConnectionUpdate, cleanupConnectionWatcher } = await import('#events/connection-watcher.js')
+const guard = await import('#network/pairing-guard.js')
 
 async function close(t, statusCode) {
   fs.mkdirSync(sessionPath, { recursive: true })
@@ -35,3 +37,21 @@ test('forbidden (403) still clears the session and exits', async (t) => {
   assert.equal(exits, 1)
   assert.ok(!fs.existsSync(creds))
 })
+
+test('pairing expired (401 before first connect) clears stale creds and retries', async (t) => {
+  guard.resetPairingGuard()
+  guard.notePairingCode()
+  assert.deepEqual(await close(t, 401), { exits: 0, restarts: 1 })
+  assert.ok(fs.existsSync(sessionPath), 'keeps the folder (bind mount)')
+  assert.ok(!fs.existsSync(creds))
+})
+
+for (const code of [408, 401]) {
+  test(`stops reconnecting once every pairing code is used up (${code})`, async (t) => {
+    guard.resetPairingGuard()
+    for (let i = 0; i < guard.pairingMaxCodes(); i++) guard.notePairingCode()
+    assert.deepEqual(await close(t, code), { exits: 0, restarts: 0 })
+    assert.ok(!fs.existsSync(creds))
+    guard.resetPairingGuard()
+  })
+}
