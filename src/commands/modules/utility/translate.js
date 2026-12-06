@@ -23,7 +23,7 @@ export default {
   category: 'utility',
   description: 'Terjemahkan teks ke bahasa lain (default: Indonesia)',
   usage: ['translate [kode_bahasa] <teks>', '(reply pesan) translate [kode_bahasa]'],
-  examples: ['translate hello world', 'translate en selamat pagi', '(reply pesan) tl ja'],
+  examples: ['translate hello world', 'translate en selamat pagi', '(reply pesan) !tl ja'],
   cooldown: 5_000,
 
   async execute(ctx) {

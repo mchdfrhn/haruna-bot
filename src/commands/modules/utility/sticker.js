@@ -4,7 +4,7 @@ export default {
   name: 'sticker',
   aliases: ['s', 'stiker', 'sgif'],
   category: 'utility',
-  description: 'Ubah gambar/video (maks 5 detik) menjadi stiker WhatsApp',
+  description: 'Ubah gambar/video (maks 5 detik) menjadi stiker kotak 512×512 — dipotong dari tengah. Untuk stiker bertulisan, lihat help smeme',
   usage: ['sticker', 'sticker <nama pack>'],
   examples: ['(kirim gambar dengan caption) !sticker', '(reply gambar/video) !sticker Koleksiku'],
   cooldown: 10_000,

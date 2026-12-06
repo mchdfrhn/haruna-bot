@@ -12,8 +12,8 @@ export default {
   name: 'smeme',
   aliases: ['stext', 'stikerteks', 'stickertext'],
   category: 'utility',
-  description: 'Buat stiker dari gambar/video dengan tulisan ala meme',
-  usage: ['smeme <teks>', 'smeme <teks atas>|<teks bawah>'],
+  description: 'Buat stiker kotak dari gambar/video dengan tulisan ala meme (putih bergaris hitam, maks 150 karakter). Di sini tanda | memisahkan teks atas dan bawah',
+  usage: ['smeme <teks bawah>', 'smeme <teks atas>|<teks bawah>', 'smeme <teks atas>|'],
   examples: ['(reply gambar) !smeme loh ya boleh lah wong ditawari', '(reply gambar) !smeme kalau aku|ya aku'],
   cooldown: 10_000,
 
