@@ -1,8 +1,10 @@
 import { DisconnectReason } from 'baileys'
 import fsp from 'fs/promises'
+import path from 'path'
 import { logger } from '#helpers/logger.js'
 import { resolveOwnerLids } from '#helpers/owner.js'
 import SETTINGS from '#environment/settings.js'
+import { pairingGivenUp, pairingCodesIssued } from '#network/pairing-guard.js'
 import { RECONNECT_MAX_RETRIES, RECONNECT_INTERVAL } from '#environment/limits.js'
 
 let retries = 0
@@ -45,6 +47,15 @@ export async function onConnectionUpdate(update, restart, sock) {
 
     logger.warn({ statusCode, reason: resolveReason(statusCode) }, 'Connection closed')
 
+    // Still pairing and out of codes: stay idle instead of reconnecting, and do
+    // not exit (the restart policy would start a new round of codes).
+    if (!everConnected && SETTINGS.pairingNumber && pairingGivenUp()) {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
+      await clearSessionFiles()
+      logger.error('Pairing: %d codes issued without a link, stopped asking WhatsApp for new ones. Restart the container to get a new code.', pairingCodesIssued())
+      return
+    }
+
     switch (statusCode) {
       case DisconnectReason.connectionClosed:
       case DisconnectReason.connectionLost:
@@ -66,6 +77,9 @@ export async function onConnectionUpdate(update, restart, sock) {
       case DisconnectReason.loggedOut:
       case 401:
         if (!everConnected) {
+          // The expired code left creds (me, pairing keys) behind; logging in
+          // with them only yields 401 again, so start the next attempt clean.
+          await clearSessionFiles()
           logger.warn('Pairing expired, retrying...')
           if (reconnectTimer) clearTimeout(reconnectTimer)
           reconnectTimer = setTimeout(restart, 2000)
@@ -104,6 +118,14 @@ async function reconnect(restart) {
   logger.info('Reconnecting in %dms (%d/%d)', delay, retries, RECONNECT_MAX_RETRIES)
   if (reconnectTimer) clearTimeout(reconnectTimer)
   reconnectTimer = setTimeout(() => restart(), delay)
+}
+
+// Empties the session folder but keeps the folder itself: it is usually a
+// bind mount, which cannot be removed from inside the container.
+async function clearSessionFiles() {
+  const dir = SETTINGS.sessionPath
+  const entries = await fsp.readdir(dir).catch(() => [])
+  await Promise.all(entries.map((e) => fsp.rm(path.join(dir, e), { recursive: true, force: true }).catch(() => {})))
 }
 
 export function cleanupConnectionWatcher() {

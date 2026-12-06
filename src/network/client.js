@@ -3,6 +3,7 @@ import NodeCache from 'node-cache'
 import { useAuthState } from './authenticator.js'
 import { ackStatusStanzas } from './status-ack.js'
 import { resolveWaVersion } from './wa-version.js'
+import { canRequestPairingCode, notePairingCode, pairingCodesIssued, pairingMaxCodes } from './pairing-guard.js'
 import { registerEvents } from '#events/registry.js'
 import { logger } from '#helpers/logger.js'
 import SETTINGS from '#environment/settings.js'
@@ -51,10 +52,12 @@ export async function createClient() {
 
   if (SETTINGS.pairingNumber && !sock.authState.creds.registered) {
     setTimeout(async () => {
+      if (!canRequestPairingCode()) return
       try {
+        notePairingCode()
         const raw = await sock.requestPairingCode(SETTINGS.pairingNumber)
         const code = raw?.match(/.{1,4}/g)?.join('-') || raw || ''
-        logger.info('Pairing code: %s', code)
+        logger.info('Pairing code: %s (valid ~2 min, code %d of %d)', code, pairingCodesIssued(), pairingMaxCodes())
       } catch (err) {
         logger.error({ err }, 'Failed to request pairing code')
       }
