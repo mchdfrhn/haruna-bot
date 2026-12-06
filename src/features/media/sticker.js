@@ -35,12 +35,16 @@ export async function imageToWebp(media) {
 }
 
 export const VIDEO_STICKER_SECONDS = 5
+// Batas WhatsApp untuk sticker animasi; dipakai sticker bersuara agar animasinya lebih panjang
+export const MAX_VIDEO_STICKER_SECONDS = 10
 // WhatsApp menolak / memutar patah-patah sticker animasi > 500 KB; sisakan ruang untuk EXIF.
 const MAX_ANIMATED_BYTES = 450 * 1024
 // [sisi px, fps, kualitas] — dicoba berurutan sampai hasilnya muat (tiap langkah < 1 detik)
 const VIDEO_LADDER = [
   [512, 15, 60], [512, 15, 45], [512, 12, 40], [384, 12, 40],
   [384, 12, 30], [320, 10, 30], [256, 10, 25],
+  // untuk animasi panjang (s.d. 10 detik)
+  [256, 8, 20], [224, 8, 20], [192, 8, 15],
 ]
 
 function videoFilter(size, fps) {
@@ -49,14 +53,14 @@ function videoFilter(size, fps) {
     `pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`
 }
 
-export async function videoToWebp(media) {
+export async function videoToWebp(media, seconds = VIDEO_STICKER_SECONDS) {
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
   const tmpIn = path.join(TEMP_DIR, getRandom('mp4'))
   fs.writeFileSync(tmpIn, media)
   try {
     let out
     for (const [size, fps, q] of VIDEO_LADDER) {
-      await runFfmpeg(tmpIn, tmpOut, ['-t', String(VIDEO_STICKER_SECONDS), '-an', '-vf', videoFilter(size, fps),
+      await runFfmpeg(tmpIn, tmpOut, ['-t', String(Math.min(seconds, MAX_VIDEO_STICKER_SECONDS)), '-an', '-vf', videoFilter(size, fps),
         '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q), '-compression_level', '4', '-loop', '0'], 'webp')
       out = fs.readFileSync(tmpOut)
       if (out.length <= MAX_ANIMATED_BYTES) return out
@@ -95,7 +99,7 @@ export async function writeExif(media, metadata = {}) {
   let wMedia
   if (/webp/.test(media.mimetype)) wMedia = media.data
   else if (/image/.test(media.mimetype)) wMedia = await imageToWebp(media.data)
-  else if (/video/.test(media.mimetype)) wMedia = await videoToWebp(media.data)
+  else if (/video/.test(media.mimetype)) wMedia = await videoToWebp(media.data, metadata.videoSeconds)
   else throw new Error('Format media tidak didukung untuk sticker.')
 
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
@@ -140,5 +144,6 @@ export async function toStickerBuffer(buffer, meta = {}) {
     packName: meta.packName ?? SETTINGS.botName,
     packPublish: meta.packPublish ?? SETTINGS.botName,
     emojis: meta.emojis ?? ['🤖'],
+    videoSeconds: meta.videoSeconds,
   })
 }
