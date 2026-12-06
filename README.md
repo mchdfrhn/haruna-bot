@@ -117,7 +117,7 @@ src/
 │   ├── broadcast.js / downloader.js
 │   ├── combat/                    # battle (PvP), dungeon (PvE), rob
 │   ├── economy/                   # lootbox (gacha), shop
-│   ├── media/                     # sticker (ffmpeg WebP + EXIF), sound-sticker (sticker bersuara), removebg (remove.bg API)
+│   ├── media/                     # sticker (ffmpeg WebP + EXIF), sound-sticker (sticker bersuara), removebg (remove.bg API), caption (teks meme via libass), video (normalisasi video downloader)
 │   └── platforms/                 # youtube, tiktok, instagram, facebook
 │
 ├── extensions/                    # Plugin system

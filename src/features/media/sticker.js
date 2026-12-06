@@ -6,6 +6,7 @@ import webp from 'node-webpmux'
 import { fileTypeFromBuffer } from 'file-type'
 import { logger } from '#helpers/logger.js'
 import SETTINGS from '#environment/settings.js'
+import { captionFilter } from '#features/media/caption.js'
 
 const TEMP_DIR = path.join(process.cwd(), 'temp')
 try { fs.mkdirSync(TEMP_DIR, { recursive: true }) } catch {}
@@ -29,20 +30,21 @@ function runFfmpeg(input, output, options, format) {
   })
 }
 
-export async function imageToWebp(media) {
+export async function imageToWebp(media, caption) {
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
   const tmpIn = path.join(TEMP_DIR, getRandom('jpg'))
   fs.writeFileSync(tmpIn, media)
+  const text = caption ? captionFilter(caption) : null
   try {
     let out
     for (const q of IMAGE_QUALITY) {
-      await runFfmpeg(tmpIn, tmpOut, ['-vf', `${squareCrop(512)},format=rgba`, '-frames:v', '1',
+      await runFfmpeg(tmpIn, tmpOut, ['-vf', [squareCrop(512), text?.filter, 'format=rgba'].filter(Boolean).join(','), '-frames:v', '1',
         '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q)], 'webp')
       out = fs.readFileSync(tmpOut)
       if (out.length <= MAX_STATIC_BYTES) return out
     }
     return out
-  } finally { rm(tmpIn, tmpOut) }
+  } finally { rm(tmpIn, tmpOut); text?.cleanup() }
 }
 
 export const VIDEO_STICKER_SECONDS = 5
@@ -58,26 +60,27 @@ const VIDEO_LADDER = [
   [256, 8, 20], [224, 8, 20], [192, 8, 15],
 ]
 
-function videoFilter(size, fps) {
+function videoFilter(size, fps, textFilter) {
   // Lossy WebP berwarna penuh + alpha. Jangan pakai palettegen (trik GIF): dithering-nya membuat file membengkak.
-  return `fps=${fps},${squareCrop(size)},format=rgba`
+  return [`fps=${fps}`, squareCrop(size), textFilter, 'format=rgba'].filter(Boolean).join(',')
 }
 
-export async function videoToWebp(media, seconds = VIDEO_STICKER_SECONDS) {
+export async function videoToWebp(media, seconds = VIDEO_STICKER_SECONDS, caption) {
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
   const tmpIn = path.join(TEMP_DIR, getRandom('mp4'))
   fs.writeFileSync(tmpIn, media)
+  const text = caption ? captionFilter(caption) : null
   try {
     let out
     for (const [size, fps, q] of VIDEO_LADDER) {
-      await runFfmpeg(tmpIn, tmpOut, ['-t', String(Math.min(seconds, MAX_VIDEO_STICKER_SECONDS)), '-an', '-vf', videoFilter(size, fps),
+      await runFfmpeg(tmpIn, tmpOut, ['-t', String(Math.min(seconds, MAX_VIDEO_STICKER_SECONDS)), '-an', '-vf', videoFilter(size, fps, text?.filter),
         '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q), '-compression_level', '4', '-loop', '0'], 'webp')
       out = fs.readFileSync(tmpOut)
       if (out.length <= MAX_ANIMATED_BYTES) return out
       logger.debug(`[Sticker] ${size}px ${fps}fps q${q} = ${Math.round(out.length / 1024)}KB, terlalu besar`)
     }
     return out // langkah terakhir; sangat jarang masih di atas batas
-  } finally { rm(tmpIn, tmpOut) }
+  } finally { rm(tmpIn, tmpOut); text?.cleanup() }
 }
 
 // Stiker (webp) → gambar PNG. Untuk stiker animasi, hanya frame pertama yang diambil.
@@ -108,8 +111,8 @@ export async function webpToPng(media) {
 export async function writeExif(media, metadata = {}) {
   let wMedia
   if (/webp/.test(media.mimetype)) wMedia = media.data
-  else if (/image/.test(media.mimetype)) wMedia = await imageToWebp(media.data)
-  else if (/video/.test(media.mimetype)) wMedia = await videoToWebp(media.data, metadata.videoSeconds)
+  else if (/image/.test(media.mimetype)) wMedia = await imageToWebp(media.data, metadata.caption)
+  else if (/video/.test(media.mimetype)) wMedia = await videoToWebp(media.data, metadata.videoSeconds, metadata.caption)
   else throw new Error('Format media tidak didukung untuk sticker.')
 
   const tmpOut = path.join(TEMP_DIR, getRandom('webp'))
@@ -155,5 +158,6 @@ export async function toStickerBuffer(buffer, meta = {}) {
     packPublish: meta.packPublish ?? SETTINGS.botName,
     emojis: meta.emojis ?? ['🤖'],
     videoSeconds: meta.videoSeconds,
+    caption: meta.caption,
   })
 }
